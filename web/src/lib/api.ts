@@ -472,3 +472,29 @@ export const GroupApi = {
       method: 'DELETE',
     }),
 };
+
+// Asset API Endpoints
+export interface AssetUploadResponse {
+  asset_id: string;
+  key: string;
+  url: string;
+  size_bytes: number;
+  content_type: string;
+}
+
+export const AssetsApi = {
+  upload: async (file: File, boardId?: string): Promise<AssetUploadResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (boardId) {
+      formData.append('board_id', boardId);
+    }
+    return request<AssetUploadResponse>('/assets/upload', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+  getAssetUrl: (key: string): string => {
+    return `${API_BASE_URL}/assets/${key}`;
+  },
+};

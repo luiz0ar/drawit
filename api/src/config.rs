@@ -18,6 +18,12 @@ pub struct AppConfig {
     pub app_public_url: String,
     pub verify_link_ttl_hours: i64,
     pub verify_resend_cooldown_seconds: i64,
+    pub storage_provider: String,
+    pub upload_dir: String,
+    pub cloudflare_account_id: String,
+    pub aws_access_key_id: String,
+    pub aws_secret_access_key: String,
+    pub aws_bucket_name: String,
 }
 
 impl AppConfig {
@@ -69,6 +75,12 @@ impl AppConfig {
                 .unwrap_or_else(|_| "90".to_string())
                 .parse()
                 .unwrap_or(90),
+            storage_provider: env::var("STORAGE_PROVIDER").unwrap_or_else(|_| "auto".to_string()),
+            upload_dir: env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()),
+            cloudflare_account_id: env::var("CLOUDFLARE_ACCOUNT_ID").unwrap_or_default(),
+            aws_access_key_id: env::var("AWS_ACCESS_KEY_ID").unwrap_or_default(),
+            aws_secret_access_key: env::var("AWS_SECRET_ACCESS_KEY").unwrap_or_default(),
+            aws_bucket_name: env::var("AWS_BUCKET_NAME").unwrap_or_else(|_| "drawit".to_string()),
         }
     }
 }

@@ -32,6 +32,7 @@ pub struct AppState {
     pub publisher: Arc<dyn services::mq::MessagePublisher>,
     pub verification_service: Arc<services::verification_service::VerificationService>,
     pub mailer: Arc<dyn services::mailer::Mailer>,
+    pub storage: Arc<dyn services::storage::StorageService>,
 }
 
 pub fn create_router(state: AppState) -> Router {
@@ -102,10 +103,12 @@ pub fn create_router(state: AppState) -> Router {
         .route("/groups", post(routes::groups::create_group))
         .route("/groups/:id", patch(routes::groups::update_group))
         .route("/groups/:id", delete(routes::groups::delete_group))
+        .route("/assets/upload", post(routes::assets::upload_asset))
         .route_layer(from_fn_with_state(state.clone(), middleware::require_auth));
 
     // Public routes
     let public_routes = Router::new()
+        .route("/assets/:key", get(routes::assets::get_asset))
         .route("/health", get(routes::health::health))
         .route("/ready", get(routes::health::ready))
         .route("/components", get(routes::boards::list_components))

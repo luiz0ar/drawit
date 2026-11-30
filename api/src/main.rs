@@ -97,12 +97,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Initialize Cloudflare R2 Storage (falling back to InMemoryStorage if unconfigured in local dev)
+    let storage: Arc<dyn drawit_api::services::StorageService> =
+        match drawit_api::services::R2StorageService::new(&config) {
+            Ok(r2) => Arc::new(r2),
+            Err(e) => {
+                warn!("Failed to initialize Cloudflare R2 storage ({e}), falling back to in-memory storage");
+                Arc::new(drawit_api::services::InMemoryStorageService::new())
+            }
+        };
+
     let state = AppState {
         db,
         config: config.clone(),
         publisher,
         verification_service,
         mailer,
+        storage,
     };
 
     let app = create_router(state);

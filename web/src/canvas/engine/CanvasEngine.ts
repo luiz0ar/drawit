@@ -1,4 +1,4 @@
-import { CanvasElement, ElementStyle } from './types';
+import { CanvasElement, ElementStyle, ImageElement } from './types';
 import {
   ViewportTransform,
   ScreenPoint,
@@ -7,6 +7,7 @@ import {
   zoomAtPoint,
   normalizeWheelDelta,
 } from './coordinates';
+import { AssetsApi } from '../../lib/api';
 import {
   hitTestElement,
   hitTestSelectionHandle,
@@ -54,6 +55,32 @@ const MAX_HISTORY = 50;
 
 function cloneElements(elements: CanvasElement[]): CanvasElement[] {
   return JSON.parse(JSON.stringify(elements));
+}
+
+function getImageDimensions(file: File): Promise<{ width: number; height: number }> {
+  return new Promise((resolve) => {
+    if (
+      typeof Image === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      resolve({ width: 400, height: 300 });
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const width = img.naturalWidth || 400;
+      const height = img.naturalHeight || 300;
+      URL.revokeObjectURL(url);
+      resolve({ width, height });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ width: 400, height: 300 });
+    };
+    img.src = url;
+  });
 }
 
 export class CanvasEngine {
@@ -115,6 +142,9 @@ export class CanvasEngine {
     if (!context) throw new Error('Canvas 2D context not available');
     this.ctx = context;
     this.renderer = new CanvasRenderer(context);
+    this.renderer.setOnRerender(() => {
+      this.isDirty = true;
+    });
     this.callbacks = callbacks;
 
     this.setupEventListeners();
@@ -429,6 +459,140 @@ export class CanvasEngine {
     this.notifySelectionChange();
     this.callbacks.onElementsChange?.(this.elements);
   }
+
+  /**
+   * Inserts an image element onto the whiteboard canvas.
+   * Immediately displays the image using an optimistic local object URL,
+   * uploads binary data to Cloudflare R2 via AssetsApi, and replaces src with storage URL.
+   * Fully registered into history snapshot for Ctrl+Z undo and Ctrl+Y redo.
+   */
+  public async insertImage(
+    file: File,
+    clientPoint?: ScreenPoint
+  ): Promise<ImageElement> {
+    this.pushHistorySnapshot();
+
+    const dims = await getImageDimensions(file);
+    const MAX_DIM = 600;
+    let width = dims.width;
+    let height = dims.height;
+    if (width > MAX_DIM || height > MAX_DIM) {
+      const scale = Math.min(MAX_DIM / width, MAX_DIM / height);
+      width = Math.round(width * scale);
+      height = Math.round(height * scale);
+    }
+
+    let worldX: number;
+    let worldY: number;
+
+    if (clientPoint) {
+      const wp = screenToWorld(clientPoint, this.viewport);
+      worldX = wp.x - width / 2;
+      worldY = wp.y - height / 2;
+    } else {
+      const screenCenter: ScreenPoint = {
+        x: (this.canvas.clientWidth || 800) / 2,
+        y: (this.canvas.clientHeight || 600) / 2,
+      };
+      const wp = screenToWorld(screenCenter, this.viewport);
+      worldX = wp.x - width / 2;
+      worldY = wp.y - height / 2;
+    }
+
+    const optimisticSrc =
+      typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+        ? URL.createObjectURL(file)
+        : '';
+
+    const newElement: ImageElement = {
+      id: `image-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: 'image',
+      x: worldX,
+      y: worldY,
+      width,
+      height,
+      rotation: 0,
+      zIndex: this.elements.length,
+      groupIds: [],
+      locked: false,
+      style: {
+        strokeColor: '#000000',
+        fillColor: 'transparent',
+        strokeWidth: 1,
+        strokeStyle: 'solid',
+        opacity: 100,
+        effect: { type: 'none', intensity: 0 },
+      },
+      version: 1,
+      src: optimisticSrc,
+      mimeType: file.type,
+      naturalWidth: dims.width,
+      naturalHeight: dims.height,
+    };
+
+    this.elements.push(newElement);
+    this.selectedIds = new Set([newElement.id]);
+    this.isDirty = true;
+    this.notifySelectionChange();
+    this.callbacks.onElementsChange?.(this.elements);
+
+    // Asynchronously upload to Cloudflare R2
+    try {
+      const uploadRes = await AssetsApi.upload(file);
+      const assetUrl = uploadRes.url.startsWith('http')
+        ? uploadRes.url
+        : AssetsApi.getAssetUrl(uploadRes.key);
+
+      newElement.src = assetUrl;
+      newElement.assetId = uploadRes.asset_id;
+
+      const current = this.elements.find((el) => el.id === newElement.id) as
+        | ImageElement
+        | undefined;
+      if (current) {
+        current.src = assetUrl;
+        current.assetId = uploadRes.asset_id;
+        this.isDirty = true;
+        this.callbacks.onElementsChange?.(this.elements);
+      }
+    } catch (err) {
+      console.error('Failed to upload image asset to storage:', err);
+    }
+
+    return newElement;
+  }
+
+  private onPaste = async (e: ClipboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
+    const items = e.clipboardData?.items;
+    if (items) {
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            e.preventDefault();
+            await this.insertImage(file);
+            return;
+          }
+        }
+      }
+    }
+
+    if (this.clipboard.length > 0) {
+      e.preventDefault();
+      this.pasteClipboard();
+    }
+  };
 
   /**
    * Clean Detachment: When elements are deleted, arrows connected to them are detached
@@ -746,6 +910,7 @@ export class CanvasEngine {
 
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('paste', this.onPaste);
     this.canvas.addEventListener('auxclick', this.onAuxClick);
   }
 
@@ -758,6 +923,7 @@ export class CanvasEngine {
 
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('paste', this.onPaste);
     this.canvas.removeEventListener('auxclick', this.onAuxClick);
   }
 
@@ -1747,8 +1913,8 @@ export class CanvasEngine {
         return;
       }
       if (e.key === 'v' || e.key === 'V') {
-        e.preventDefault();
-        this.pasteClipboard();
+        // Do not preventDefault here so the browser dispatches the native 'paste' event,
+        // allowing clipboard images to be read via e.clipboardData.
         return;
       }
       if (e.key === 'g' && !e.shiftKey) {

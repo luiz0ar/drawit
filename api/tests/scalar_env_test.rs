@@ -24,12 +24,15 @@ async fn build_test_state(env_name: &str) -> AppState {
     let mailer = Arc::new(MockMailer::default());
     let verification_service = Arc::new(VerificationService::new(&db, publisher.clone(), 24, 60));
 
+    let storage = Arc::new(drawit_api::services::InMemoryStorageService::new());
+
     AppState {
         db,
         config: config_arc,
         publisher,
         verification_service,
         mailer,
+        storage,
     }
 }
 

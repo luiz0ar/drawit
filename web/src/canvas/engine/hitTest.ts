@@ -310,6 +310,7 @@ export function hitTestElement(
     case 'component':
     case 'text':
     case 'sticky':
+    case 'image':
       return hitTestRectangle(localPoint, element, threshold);
     case 'freehand':
       return hitTestFreehand(localPoint, element as any, threshold);

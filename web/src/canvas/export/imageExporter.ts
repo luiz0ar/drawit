@@ -256,6 +256,16 @@ export function exportToSvgString(
         svgContent += `  </g>\n`;
         break;
       }
+
+      case 'image': {
+        const imgEl = el as any;
+        if (imgEl.src) {
+          svgContent += `  <g transform="translate(${el.x}, ${el.y})" opacity="${opacity}">\n`;
+          svgContent += `    <image href="${imgEl.src}" width="${el.width}" height="${el.height}" preserveAspectRatio="none" />\n`;
+          svgContent += `  </g>\n`;
+        }
+        break;
+      }
     }
   }
 

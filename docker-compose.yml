@@ -78,6 +78,12 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost}
       VERIFY_LINK_TTL_HOURS: ${VERIFY_LINK_TTL_HOURS:-24}
       VERIFY_RESEND_COOLDOWN_SECONDS: ${VERIFY_RESEND_COOLDOWN_SECONDS:-90}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-r2}
+      UPLOAD_DIR: ${UPLOAD_DIR:-uploads}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME:-drawit}
     volumes:
       - ./api:/app
       - cargo_cache:/usr/local/cargo/registry

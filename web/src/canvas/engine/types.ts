@@ -8,7 +8,8 @@ export type ElementType =
   | 'text'
   | 'sticky'
   | 'freehand'
-  | 'component';
+  | 'component'
+  | 'image';
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -78,12 +79,22 @@ export interface ComponentElement extends BaseElement {
   label: string;
 }
 
+export interface ImageElement extends BaseElement {
+  type: 'image';
+  src: string;
+  assetId?: string;
+  mimeType?: string;
+  naturalWidth?: number;
+  naturalHeight?: number;
+}
+
 export type CanvasElement =
   | GeometricElement
   | ArrowElement
   | TextElement
   | FreehandElement
-  | ComponentElement;
+  | ComponentElement
+  | ImageElement;
 
 export interface BoundingBox {
   minX: number;

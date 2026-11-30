@@ -46,7 +46,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({
         { key: 'Ctrl + Z', desc: 'Undo last action (50-level stack)' },
         { key: 'Ctrl + Y / Ctrl + Shift + Z', desc: 'Redo action' },
         { key: 'Ctrl + C', desc: 'Copy selected elements' },
-        { key: 'Ctrl + V', desc: 'Paste elements (+20px offset)' },
+        { key: 'Ctrl + V', desc: 'Paste elements (+20px offset) or clipboard images' },
         { key: 'Del / Backspace', desc: 'Delete selected elements (detaches connected arrows)' },
         { key: 'Ctrl + G', desc: 'Group selected elements' },
         { key: 'Ctrl + Shift + G', desc: 'Ungroup selected elements' },

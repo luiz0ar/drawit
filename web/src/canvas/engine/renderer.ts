@@ -1,4 +1,4 @@
-import { CanvasElement } from './types';
+import { CanvasElement, ImageElement } from './types';
 import { ViewportTransform, worldToScreen } from './coordinates';
 import { IT_COMPONENTS } from './components';
 import { getElementAnchors } from './anchors';
@@ -15,9 +15,16 @@ import {
 export class CanvasRenderer {
   private ctx: CanvasRenderingContext2D;
   private editingId: string | null = null;
+  private imageCache: Map<string, HTMLImageElement> = new Map();
+  private imageErrorSet: Set<string> = new Set();
+  private onRerender?: () => void;
 
   constructor(ctx: CanvasRenderingContext2D) {
     this.ctx = ctx;
+  }
+
+  public setOnRerender(callback: () => void) {
+    this.onRerender = callback;
   }
 
   public setEditingId(id: string | null) {
@@ -353,9 +360,13 @@ export class CanvasRenderer {
   /**
    * Renders a single element on the canvas.
    */
-  public renderElement(element: CanvasElement, isPendingErasure = false) {
+  public renderElement(
+    element: CanvasElement,
+    isPendingErasure = false,
+    theme: 'dark' | 'light' = 'light'
+  ) {
     if (element.type === 'arrow') {
-      this.renderArrow(element, 'light', isPendingErasure);
+      this.renderArrow(element, theme, isPendingErasure);
       return;
     }
 
@@ -606,6 +617,75 @@ export class CanvasRenderer {
         const lines = String(content).split('\n');
         for (let i = 0; i < lines.length; i++) {
           ctx.fillText(lines[i], element.x, element.y + i * (fontSize * 1.3));
+        }
+        break;
+      }
+
+      case 'image': {
+        const imgElement = element as ImageElement;
+        const src = imgElement.src;
+        if (!src) {
+          ctx.strokeRect(element.x, element.y, element.width, element.height);
+          break;
+        }
+
+        let img = this.imageCache.get(src);
+        if (!img) {
+          if (typeof Image !== 'undefined') {
+            img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.src = src;
+            img.onload = () => {
+              this.onRerender?.();
+            };
+            img.onerror = () => {
+              this.imageErrorSet.add(src);
+              this.onRerender?.();
+            };
+            this.imageCache.set(src, img);
+          }
+        }
+
+        if (this.imageErrorSet.has(src)) {
+          ctx.fillStyle = theme === 'dark' ? '#1e293b' : '#f1f5f9';
+          ctx.fillRect(element.x, element.y, element.width, element.height);
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(element.x, element.y, element.width, element.height);
+          ctx.fillStyle = '#ef4444';
+          ctx.font = '12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            'Failed to load image',
+            element.x + element.width / 2,
+            element.y + element.height / 2
+          );
+        } else if (img && img.complete && img.naturalWidth > 0) {
+          try {
+            ctx.drawImage(img, element.x, element.y, element.width, element.height);
+          } catch {
+            ctx.strokeRect(element.x, element.y, element.width, element.height);
+          }
+        } else {
+          ctx.save();
+          ctx.fillStyle =
+            theme === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)';
+          ctx.fillRect(element.x, element.y, element.width, element.height);
+          ctx.strokeStyle =
+            theme === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)';
+          ctx.setLineDash([6, 6]);
+          ctx.strokeRect(element.x, element.y, element.width, element.height);
+          ctx.fillStyle = theme === 'dark' ? '#94a3b8' : '#64748b';
+          ctx.font = '12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            'Loading image...',
+            element.x + element.width / 2,
+            element.y + element.height / 2
+          );
+          ctx.restore();
         }
         break;
       }
